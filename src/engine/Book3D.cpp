@@ -2,8 +2,10 @@
 
 #include "Settings.h"
 #include "engine/Catalog.h"
+#include "engine/Dbf.h"
 
 #include <deque>
+#include <set>
 #include <sstream>
 
 // How the game moves the book (SkyrimSE.exe AE 1.7.104, BookMenu::ProcessMessage, Address Library
@@ -202,6 +204,18 @@ namespace engine::Book3D
                 logger::info("Book 3D: '{}': not on Skyrim VR", a_event);
                 return false;
             }
+            // Before "Close", what the game does when it closes a book (BookMenu, hide): the page movie's
+            // PrepForClose. The framework keeps 4 page images and a window over them; after page turns the
+            // spread shown can sit in images 3-4, but the closing (and the opening) animation draws the
+            // spread from images 1-2: without this the book showed one sheet back while it closed, and after
+            // it opened again, until the next page turn.
+            if (std::string_view(a_event) == "Close") {
+                if (auto* movie = menu->GetRuntimeData().book.get()) {
+                    RE::GFxValue ignored;
+                    const bool   prepared = movie->Invoke("BookMenu.BookMenuInstance.PrepForClose", &ignored, nullptr, 0);
+                    logger::info("Book 3D: pages prepared for closing: {}", prepared);
+                }
+            }
             // BookMenu's SimpleAnimationGraphManagerHolder base is at +0x30 (SE / AE). CommonLib leaves
             // that base out when it is built for VR too, so it is reached by its offset.
             auto* holder = reinterpret_cast<RE::SimpleAnimationGraphManagerHolder*>(reinterpret_cast<std::uintptr_t>(menu.get()) + 0x30);
@@ -248,6 +262,16 @@ namespace engine::Book3D
         std::mutex        g_lock;
         State             g_state;
         std::atomic<bool> g_rotating{ false };
+        std::atomic<bool> g_moving{ false };  // Ctrl + right drag: the book is moved (fBookOffset)
+        std::atomic<bool> g_moved{ false };   // let go after a move: the ini is written (UI thread)
+        std::mutex        g_moveLock;
+        float             g_moveX{ 0 }, g_moveY{ 0 };  // mouse pixels not applied yet
+
+        // the book's opacity (below 1 the world shows through): eased to what is asked
+        std::atomic<bool> g_seeThrough{ false };
+        float             g_alpha{ 1.0f };
+        bool              g_alphaSet{ false };  // the model holds a value of ours (put back to 1 when done)
+        bool              g_alphaLogged{ false };
 
         // the turn: yaw around the vertical axis through the book (the spine), pitch around the
         // horizontal axis across the screen; no limit; it keeps its speed when let go and slows down
@@ -526,6 +550,223 @@ namespace engine::Book3D
             }
         }
 
+        // A new NiAlphaProperty: the game's own factory (the one its nif loader uses; AE 70684), blending off
+        RE::NiAlphaProperty* NewAlphaProperty()
+        {
+            if (!REL::Module::IsAE()) {
+                return nullptr;  // only looked up for AE
+            }
+            using func_t = RE::NiAlphaProperty*();
+            static REL::Relocation<func_t> create{ REL::ID(70684) };
+            return create();
+        }
+
+        // what each shape had before we made it see-through (put back when it is solid again)
+        struct OwnAlpha
+        {
+            RE::NiPointer<RE::NiAlphaProperty> property;
+            float                              material{ 1.0f };  // its material's alpha
+        };
+        std::map<RE::BSGeometry*, OwnAlpha> g_ownAlpha;
+        // A material's own alpha, the first time we saw it. Materials are shared (the same book on a shelf)
+        // and outlive the menu: a value of ours left on one must never be taken as its own.
+        std::map<const void*, float> g_materialAlpha;
+        // page shapes hidden while the book is see-through: the sheets under / over the open spread (their
+        // text would show through it)
+        std::set<RE::NiAVObject*> g_hiddenSheets;
+        std::array<bool, 4>       g_spreadImage{ true, true, true, true };  // page images (0-3) of the open spread
+        bool                      g_hideSheets{ false };                    // not while a page turns
+
+        // the page image a "Base Page1-4" shape shows (-1: not a page shape)
+        int PageImage(RE::BSGeometry* a_geometry)
+        {
+            const std::string_view name = a_geometry->name.c_str() ? a_geometry->name.c_str() : "";
+            if (!name.starts_with("Base Page")) {
+                return -1;
+            }
+            auto* shader = a_geometry->GetGeometryRuntimeData().shaderProperty.get();
+            auto* base = shader ? shader->GetBaseMaterial() : nullptr;
+            if (!base || base->GetType() != RE::BSShaderMaterial::Type::kLighting) {
+                return -1;
+            }
+            int image = static_cast<RE::BSLightingShaderMaterialBase*>(base)->diffuseRenderTargetSourceIndex;
+            if (image >= 0x69) {
+                image -= 0x69;  // a render target id: the first page image's is 0x69
+            }
+            return image >= 0 && image < 4 ? image : -1;
+        }
+
+        // which page images show the open spread: the slot of its left page and the next one; and whether a
+        // page is turning (then every sheet shows)
+        void FindSpread()
+        {
+            g_hideSheets = false;
+            g_spreadImage = { true, true, true, true };
+            auto* api = Dbf::HasV10() ? Dbf::Api() : nullptr;
+            const auto menu = Menu();
+            if (!api || !menu || REL::Module::IsVR()) {
+                return;
+            }
+            auto* holder = reinterpret_cast<RE::SimpleAnimationGraphManagerHolder*>(reinterpret_cast<std::uintptr_t>(menu.get()) + 0x30);
+            bool  flipping = false;
+            if (holder->GetGraphVariableBool(RE::BSFixedString("bPageFlipping"), flipping) && flipping) {
+                return;
+            }
+            const int page = api->GetPage();
+            int       left = -1;
+            for (int slot = 0; slot < 4; ++slot) {
+                if (page >= 0 && api->PageForSlot(slot) == page) {
+                    left = slot;
+                }
+            }
+            if (left < 0) {
+                return;
+            }
+            g_spreadImage = { false, false, false, false };
+            g_spreadImage[left] = true;
+            if (left + 1 < 4) {
+                g_spreadImage[left + 1] = true;
+            }
+            g_hideSheets = true;
+        }
+
+        // The world shows through the book, its pages included: each shape gets an alpha property that
+        // blends (its own one copied, or a new one), and its shader's alpha is a_alpha (what the lighting
+        // shader multiplies its colour's alpha by). At 1 every shape gets its own property back.
+        void SetOpacity(RE::NiAVObject* a_model, float a_alpha)
+        {
+            const bool solid = a_alpha >= 0.999f;
+            int        shapes = 0, made = 0;
+            Walk(a_model, [&](RE::NiAVObject* a_part) {
+                auto* geometry = a_part->AsGeometry();
+                if (!geometry) {
+                    return;
+                }
+                auto& data = geometry->GetGeometryRuntimeData();
+                auto* shader = data.shaderProperty.get();
+                if (!shader) {
+                    return;
+                }
+                ++shapes;
+                shader->alpha = solid ? 1.0f : a_alpha;
+                // the sheets that are not the open spread: hidden while it is see-through
+                const int  image = PageImage(geometry);
+                const bool hide = !solid && image >= 0 && g_hideSheets && !g_spreadImage[image];
+                if (hide && !geometry->GetAppCulled()) {
+                    geometry->SetAppCulled(true);
+                    g_hiddenSheets.insert(geometry);
+                } else if (!hide && g_hiddenSheets.erase(geometry)) {
+                    geometry->SetAppCulled(false);
+                }
+                const auto own = g_ownAlpha.find(geometry);
+                if (solid) {
+                    if (own != g_ownAlpha.end()) {
+                        data.alphaProperty = own->second.property;
+                        shader->SetMaterialAlpha(own->second.material);
+                        g_ownAlpha.erase(own);
+                    }
+                    return;
+                }
+                if (own != g_ownAlpha.end()) {
+                    // the material's alpha is what the lighting shader writes out (with blending: how much shows)
+                    shader->SetMaterialAlpha(own->second.material * a_alpha);
+                    return;
+                }
+                auto* blend = NewAlphaProperty();
+                if (!blend) {
+                    return;
+                }
+                if (const auto& before = data.alphaProperty) {
+                    blend->alphaFlags = before->alphaFlags;  // its alpha test kept (leaves, page edges)
+                    blend->alphaThreshold = before->alphaThreshold;
+                }
+                blend->SetAlphaBlending(true);
+                blend->SetSrcBlendMode(RE::NiAlphaProperty::AlphaFunction::kSrcAlpha);
+                blend->SetDestBlendMode(RE::NiAlphaProperty::AlphaFunction::kInvSrcAlpha);
+                // its material's own alpha (remembered the first time: never a value of ours left on it)
+                const auto* key = shader->GetBaseMaterial();
+                const float material = g_materialAlpha.try_emplace(key, shader->QMaterialAlpha()).first->second;
+                g_ownAlpha.emplace(geometry, OwnAlpha{ data.alphaProperty, material });
+                data.alphaProperty = RE::NiPointer<RE::NiAlphaProperty>(blend);
+                shader->SetMaterialAlpha(material * a_alpha);
+                ++made;
+            });
+            if (made && !g_alphaLogged) {
+                g_alphaLogged = true;
+                logger::info("Book 3D: opacity {:.2f} on '{}': {} shape(s), {} given a blending alpha property", a_alpha, a_model->name.c_str(), shapes, made);
+            } else if (!made && !solid && !g_alphaLogged && !REL::Module::IsAE()) {
+                g_alphaLogged = true;
+                logger::info("Book 3D: see-through needs Skyrim AE (1.6+)");
+            }
+        }
+
+        void StepOpacity(float a_seconds)
+        {
+            auto&       s = g_state;
+            const auto& settings = Settings::Get();
+            const float target = g_seeThrough ? settings.seeThroughOpacity : settings.bookOpacity;
+            const float step = a_seconds / 0.25f;
+            g_alpha = g_alpha < target ? std::min(target, g_alpha + step) : std::max(target, g_alpha - step);
+            if (g_alpha >= 0.999f && !g_alphaSet) {
+                return;  // solid: the model is left as the game has it
+            }
+            FindSpread();
+            SetOpacity(s.book, g_alpha);
+            if (s.lookNode) {
+                SetOpacity(s.lookNode.get(), g_alpha);
+            }
+            g_alphaSet = g_alpha < 0.999f;
+        }
+
+        // Ctrl+R: the book eases back to the default size and place (as R eases the turn back), then saved
+        std::atomic<bool> g_placeReset{ false };
+
+        void StepPlaceReset(float a_seconds)
+        {
+            if (!g_placeReset) {
+                return;
+            }
+            auto&          settings = Settings::Get();
+            const Settings defaults{};
+            const float    k = 1.0f - std::exp(-std::clamp(a_seconds, 0.0001f, 0.1f) * settings.resetEase);
+            float          left = std::abs(settings.bookScale - defaults.bookScale);
+            settings.bookScale += (defaults.bookScale - settings.bookScale) * k;
+            for (int i = 0; i < 3; ++i) {
+                left = std::max(left, std::abs(settings.bookOffset[i] - defaults.bookOffset[i]));
+                settings.bookOffset[i] += (defaults.bookOffset[i] - settings.bookOffset[i]) * k;
+            }
+            if (left < 0.01f || g_moving) {
+                if (!g_moving) {
+                    settings.bookOffset = defaults.bookOffset;
+                    settings.bookScale = defaults.bookScale;
+                }
+                g_placeReset = false;
+                settings.Save();
+                logger::info("Book 3D: at ({:.2f}, {:.2f}, {:.2f}) x{:.2f} (saved)", settings.bookOffset[0], settings.bookOffset[1], settings.bookOffset[2],
+                    settings.bookScale);
+            }
+        }
+
+        // Ctrl + right drag: the book follows the mouse across the screen (fBookOffsetX left, Z up)
+        void StepMove()
+        {
+            float dx = 0, dy = 0;
+            {
+                std::scoped_lock lock(g_moveLock);
+                std::swap(dx, g_moveX);
+                std::swap(dy, g_moveY);
+            }
+            auto&           settings = Settings::Get();
+            constexpr float kUnitsPerPixel = 0.03f;
+            settings.bookOffset[0] -= dx * kUnitsPerPixel;
+            settings.bookOffset[2] -= dy * kUnitsPerPixel;
+            if (g_moved.exchange(false)) {
+                settings.Save();
+                logger::info("Book 3D: moved to ({:.2f}, {:.2f}, {:.2f}) (saved as fBookOffsetX/Y/Z)", settings.bookOffset[0], settings.bookOffset[1],
+                    settings.bookOffset[2]);
+            }
+        }
+
         std::atomic<bool> g_menuShown{ false };
         float             g_menuBlend{ 0.0f };  // 0: the game's place, 1: the menu's (eased between)
         constexpr float   kMenuMoveSeconds = 0.35f;
@@ -583,6 +824,12 @@ namespace engine::Book3D
         ShowOwnParts(true);
         g_state = State{};
         g_rotating = false;
+        g_moving = false;
+        g_seeThrough = false;
+        g_alpha = 1.0f;
+        g_alphaSet = false;
+        g_ownAlpha.clear();  // the shapes went with the menu
+        g_hiddenSheets.clear();
         g_menuShown = false;  // the next book opens in the game's place (the menu says when it shows)
         g_menuBlend = 0.0f;
     }
@@ -632,6 +879,8 @@ namespace engine::Book3D
         }
         if (book != s.book) {
             s = State{};  // a new model: nothing of ours is on it
+            g_ownAlpha.clear();
+            g_hiddenSheets.clear();
             s.book = book;
             s.written.scale = 0.0f;  // never equal to a real pose
         }
@@ -720,8 +969,11 @@ namespace engine::Book3D
         default:
             break;
         }
+        StepMove();
+        StepPlaceReset(a_seconds);
         ApplyPose();
         KeepVisible();  // after the book moved: the look follows it
+        StepOpacity(a_seconds);
         if (!s.loggedPose) {
             s.loggedPose = true;
             logger::info(
@@ -732,8 +984,16 @@ namespace engine::Book3D
         }
     }
 
-    void BeginRotate()
+    void BeginRotate(bool a_move)
     {
+        if (a_move) {
+            {
+                std::scoped_lock lock(g_moveLock);
+                g_moveX = g_moveY = 0;
+            }
+            g_moving = true;
+            return;
+        }
         {
             std::scoped_lock lock(g_turnLock);
             g_turn.resetting = false;
@@ -747,6 +1007,10 @@ namespace engine::Book3D
 
     void EndRotate()
     {
+        if (g_moving.exchange(false)) {
+            g_moved = true;
+            return;
+        }
         if (g_rotating.exchange(false) && Debug()) {
             std::scoped_lock lock(g_turnLock);
             logger::info("Book 3D: let go at yaw {:.1f}, pitch {:.1f} degrees, moving {:.0f} / {:.0f} degrees a second", g_turn.yaw, g_turn.pitch,
@@ -756,6 +1020,12 @@ namespace engine::Book3D
 
     void RotateBy(float a_dx, float a_dy)
     {
+        if (g_moving) {
+            std::scoped_lock lock(g_moveLock);
+            g_moveX += a_dx;
+            g_moveY += a_dy;
+            return;
+        }
         if (!g_rotating) {
             return;
         }
@@ -764,7 +1034,34 @@ namespace engine::Book3D
         g_turn.pendingY += a_dy;
     }
 
-    bool Rotating() { return g_rotating; }
+    bool Rotating() { return g_rotating || g_moving; }
+
+    void ResetPlace()
+    {
+        g_placeReset = true;  // eased there in Tick (StepPlaceReset), then saved
+        logger::info("Book 3D: going back to the default place and size");
+    }
+
+    void OnClosing()
+    {
+        std::scoped_lock lock(g_lock);
+        g_seeThrough = false;
+        if (g_alphaSet && g_state.book) {
+            g_alpha = 1.0f;
+            SetOpacity(g_state.book, 1.0f);  // the book's own look back (its materials are shared, saved nowhere)
+            if (g_state.lookNode) {
+                SetOpacity(g_state.lookNode.get(), 1.0f);
+            }
+            g_alphaSet = false;
+            logger::info("Book 3D: solid again for closing");
+        }
+    }
+
+    void ToggleSeeThrough()
+    {
+        g_seeThrough = !g_seeThrough;
+        logger::info("Book 3D: see-through {}", g_seeThrough ? "on" : "off");
+    }
 
     void ResetRotation()
     {

@@ -60,6 +60,9 @@ namespace
             g_connected = engine::Dbf::Connect();  // the framework answers from kPostLoad on
             break;
         case SKSE::MessagingInterface::kDataLoaded:
+            // late, after the other mods' hooks (theirs: at load or kPostLoad), and still at the main
+            // menu, before anything in a game asks for a description (engine/ItemCard)
+            engine::ItemCard::Install();
             if (!g_connected) {
                 logger::error("Not started: Dynamic Book Framework is missing");
                 break;
@@ -85,7 +88,6 @@ SKSEPluginLoad(const SKSE::LoadInterface* a_skse)
 
     logger::info("Extended Book Menu {}.{}.{}, runtime {}, built {} {}", Version::MAJOR, Version::MINOR, Version::PATCH, REL::Module::get().version(), __DATE__, __TIME__);
     Settings::Get().Load();
-    engine::ItemCard::Install();
     if (auto* serialization = SKSE::GetSerializationInterface()) {
         serialization->SetUniqueID(kUniqueID);
         serialization->SetSaveCallback(OnSave);

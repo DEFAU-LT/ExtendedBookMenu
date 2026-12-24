@@ -108,8 +108,16 @@ namespace engine::Input
                             logger::info("Input: close key");
                         }
                         Task([] { Book3D::ToggleClosed(); });
+                    } else if (code == settings.seeThroughKey) {
+                        Task([] { Book3D::ToggleSeeThrough(); });
                     } else if (code == kResetKey) {
-                        Task([] { Book3D::ResetRotation(); });
+                        auto*      keyboard = RE::BSInputDeviceManager::GetSingleton()->GetKeyboard();
+                        const bool ctrl = keyboard && (keyboard->IsPressed(0x1D) || keyboard->IsPressed(0x9D));
+                        if (ctrl) {
+                            Task([] { Book3D::ResetPlace(); });  // Ctrl+R: back to the default place
+                        } else {
+                            Task([] { Book3D::ResetRotation(); });
+                        }
                     }
                 }
                 return RE::BSEventNotifyControl::kContinue;
@@ -124,8 +132,8 @@ namespace engine::Input
         if (auto* input = RE::BSInputDeviceManager::GetSingleton()) {
             input->AddEventSink<RE::InputEvent*>(&g_sink);
             const auto& s = Settings::Get();
-            logger::info("Input: keys toggle {} close {} looks {}/{} reset turn R", KeyName(s.toggleKey), KeyName(s.closeKey), KeyName(s.prevLookKey),
-                KeyName(s.nextLookKey));
+            logger::info("Input: keys toggle {} close {} looks {}/{} see-through {} reset turn R", KeyName(s.toggleKey), KeyName(s.closeKey),
+                KeyName(s.prevLookKey), KeyName(s.nextLookKey), KeyName(s.seeThroughKey));
         } else {
             logger::error("Input: no input manager");
         }

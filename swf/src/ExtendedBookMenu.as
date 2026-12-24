@@ -835,12 +835,14 @@ class ExtendedBookMenu
 			return;
 		var hints: Array = addons.Hints(tab);
 		if (hints != undefined) {
-			// an add-on's tab: its own keys
+			// an add-on's tab: its own keys, and the see-through book (to draw what is behind it)
+			hints = hints.concat([["Left / Right", "Turn pages"], [state.keySeeThrough, "See-through"]]);
 		} else if (tab == "new")
 			hints = [[state.keyPrev + " / Left", "Previous book"], [state.keyNext + " / Right", "Next book"], ["Enter", "Create"], ["Esc", "Back to the book"]];
 		else
-			hints = [[state.keyWrite, "Write"], ["Esc", state.writing ? "Stop writing" : "Close"], ["M1 M2", "Turn pages"], ["Right drag", "Turn the book"],
-				["R", "Turn it back"], [state.keyClose, "Close / open"], [state.keyToggle, "Hide menu"], ["Ctrl+Z", "Undo"]];
+			hints = [[state.keyWrite, "Write"], ["Esc", state.writing ? "Stop writing" : "Close"], ["Left / Right", "Turn pages"], ["Right drag", "Turn"],
+				["Ctrl+Right drag", "Move"], ["R / Ctrl+R", "Reset"], [state.keyClose, "Close / open"], [state.keySeeThrough, "See-through"],
+				[state.keyToggle, "Hide menu"]];
 		var key: String = hints.join("|");
 		if (key == hintsKey && hintsClip != undefined)
 			return;  // unchanged: not rebuilt (the state comes every 2 s)
@@ -849,14 +851,17 @@ class ExtendedBookMenu
 			hintsClip.removeMovieClip();
 		hintsClip = footer.createEmptyMovieClip("hints", 2);
 		var x: Number = 48;
+		var gap: Number = hints.length > 9 ? 20 : 30;  // a long list (an add-on's keys and ours) sits closer
 		for (var i: Number = 0; i < hints.length; i++) {
 			var k: String = hints[i][0];
 			var kw: Number = Math.max(30, k.length * 9 + 16);
+			if (x + kw + 9 + String(hints[i][1]).length * 8 > W - 270)
+				break;  // no room left before "Saved with your game"
 			EbmDraw.Rect(hintsClip, x, 24, kw, 26, 0, 0, 0xFFFFFF, 35, 3);
 			EbmDraw.Label(hintsClip, k, x, 27, kw, 22, 13, TEXT, "$EverywhereFont", "center");
 			var t: TextField = EbmDraw.Label(hintsClip, hints[i][1], x + kw + 9, 25, 200, 24, 15, TEXT, "$EverywhereFont", "left");
 			t.autoSize = "left";
-			x += kw + 9 + t.textWidth + 30;
+			x += kw + 9 + t.textWidth + gap;
 		}
 		hintsClip.beginFill(0x9BBF7A, 100);
 		hintsClip.moveTo(W - 250, 37);

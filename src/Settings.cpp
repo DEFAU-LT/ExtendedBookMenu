@@ -69,6 +69,9 @@ void Settings::Load()
         logger::info("Settings: an older ini: the menu now starts hidden (bStartVisible)");
     }
 
+    bookOpacity = std::clamp(static_cast<float>(ini.GetDoubleValue("Book3D", "fBookOpacity", bookOpacity)), 0.05f, 1.0f);
+    seeThroughOpacity = std::clamp(static_cast<float>(ini.GetDoubleValue("Book3D", "fSeeThroughOpacity", seeThroughOpacity)), 0.05f, 1.0f);
+    seeThroughKey = static_cast<std::uint32_t>(ini.GetLongValue("Keys", "iSeeThroughKey", static_cast<long>(seeThroughKey)));
     coverBack = ini.GetBoolValue("Book3D", "bCoverBack", coverBack);
     picturesFolder = ini.GetValue("Pictures", "sFolder", picturesFolder.c_str());
     pictureSmall = std::clamp(static_cast<int>(ini.GetLongValue("Pictures", "iSmallWidth", pictureSmall)), 20, 1000);
@@ -95,6 +98,7 @@ void Settings::Save() const
     ini.SetLongValue("Keys", "iCloseKey", static_cast<long>(closeKey), "; close / open the book (default 24 = O)");
     ini.SetLongValue("Keys", "iPrevLookKey", static_cast<long>(prevLookKey), "; New book: previous look (default 30 = A)");
     ini.SetLongValue("Keys", "iNextLookKey", static_cast<long>(nextLookKey), "; New book: next look (default 32 = D)");
+    ini.SetLongValue("Keys", "iSeeThroughKey", static_cast<long>(seeThroughKey), "; the book see-through / solid, to draw what is behind it (default 20 = T)");
     ini.SetDoubleValue("Book3D", "fRotateSpeed", rotateSpeed, "; right-button drag on the book: degrees per pixel");
     ini.SetDoubleValue("Book3D", "fRotateFriction", rotateFriction, "; let go while turning: it keeps spinning and slows down (higher: stops sooner)");
     ini.SetDoubleValue("Book3D", "fResetEase", resetEase, "; R: how fast it eases back to the front (higher: faster)");
@@ -117,6 +121,8 @@ void Settings::Save() const
     ini.SetDoubleValue("Book3D", "fBookOffsetX", bookOffset[0], "; the book moved while the menu shows: x LEFT, y away from you, z up (world units; 0 = vanilla)");
     ini.SetDoubleValue("Book3D", "fBookOffsetY", bookOffset[1]);
     ini.SetDoubleValue("Book3D", "fBookOffsetZ", bookOffset[2]);
+    ini.SetDoubleValue("Book3D", "fBookOpacity", bookOpacity, "; the book's opacity: below 1 the world shows through it (0.05 - 1)");
+    ini.SetDoubleValue("Book3D", "fSeeThroughOpacity", seeThroughOpacity, "; its opacity while the see-through key is on");
     ini.SetBoolValue("Book3D", "bCoverBack", coverBack, "; New book: the covers in the list come from each model's texture; true: take the other side");
     ini.SetValue("Pictures", "sFolder", picturesFolder.c_str(), "; under Data: PNG pictures for the Pictures tab");
     ini.SetLongValue("Pictures", "iSmallWidth", pictureSmall, "; width on the page, in page pixels");

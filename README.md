@@ -10,7 +10,8 @@ A menu on the open book, for Skyrim SE / AE (SKSE). A Dynamic Book Framework add
   New book (every book look the game has: the open book closes and slides away, the looks slide in),
   Import (.txt / .md) and Export (.md / .txt).
 - **Bottom bar**: every key, always shown.
-- **The book itself**: right-button drag turns it (R turns it back), O closes / opens it.
+- **The book itself**: right-button drag turns it (R turns it back), Ctrl + right-button drag moves it (Ctrl+R puts it back),
+  O closes / opens it, T makes it see-through (to draw what is behind it; opacity in the settings).
 
 The interface is its own movie, loaded into the Book Menu's movie, so it works over any `bookmenu.swf`
 (vanilla, Dear Diary, Oathvein, Nordic...): nothing is replaced.
@@ -33,7 +34,8 @@ In game: SKSE Menu Framework > Extended Book Menu (optional; changes show live),
 | iToggleKey | 35 (H) | show / hide the menu (Tab would close the book) |
 | iCloseKey | 24 (O) | close / open the book |
 | iPrevLookKey / iNextLookKey | 30 / 32 (A / D) | New book: the previous / next look |
-| R | | the book turned back (after a right-button drag) |
+| iSeeThroughKey | 20 (T) | the book see-through / solid (`fSeeThroughOpacity`; `fBookOpacity` always) |
+| R / Ctrl+R | | the book turned back / back to its default size and place |
 
 `[Book3D]` sets how the book turns and slides (axes, speed, distance) and how a look's model faces you;
 `[Pictures]` the picture folder and sizes. `bDebug` logs every step (for bug reports).

@@ -20,6 +20,7 @@ struct Settings
     std::uint32_t closeKey = 0x18;     // O: close / open the book (its own animation)
     std::uint32_t prevLookKey = 0x1E;  // A: New book: the previous look
     std::uint32_t nextLookKey = 0x20;  // D: New book: the next look
+    std::uint32_t seeThroughKey = 0x14;  // T: the book see-through / solid
     bool          startVisible = false;  // the menu shows when a book opens (else: the toggle key)
 
     // the book on screen (3D)
@@ -38,6 +39,8 @@ struct Settings
     std::array<float, 3> lookOffset{ 0, 0, 0 };    // a look's model moved from the book's centre (the book's own units)
     float                bookScale = 1.0f;         // the book on screen: times the size the game gives it
     std::array<float, 3> bookOffset{ 0.8f, 0, -1.4f };  // and moved (x right, y away from you, z up; world units)
+    float                bookOpacity = 1.0f;        // the book's opacity (below 1: the world shows through it)
+    float                seeThroughOpacity = 0.35f;  // with the see-through key
 
     bool coverBack = false;  // New book covers: the other side of the model (when they show the back)
 

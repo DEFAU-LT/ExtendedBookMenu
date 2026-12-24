@@ -1,6 +1,7 @@
 #include "engine/SettingsMenu.h"
 
 #include "Settings.h"
+#include "engine/Book3D.h"
 
 // SKSEMenuFramework.h includes <windows.h>: keep it in this file only, after the game headers.
 #ifndef WIN32_LEAN_AND_MEAN
@@ -118,6 +119,7 @@ namespace engine::SettingsMenu
             KeyButton("Close / open the book", s.closeKey, "Plays the book's own closing animation.");
             KeyButton("New book: previous look", s.prevLookKey, "In the New book tab.");
             KeyButton("New book: next look", s.nextLookKey, "In the New book tab.");
+            KeyButton("See-through book", s.seeThroughKey, "The book turns see-through / solid, to draw what is behind it.");
 
             ImGui::SeparatorText("The book on screen");
             ImGui::TextDisabled("Open a book with the menu shown to see changes live.");
@@ -129,7 +131,19 @@ namespace engine::SettingsMenu
             if (ImGui::DragFloat3("Position (left, away, up)", s.bookOffset.data(), 0.05f, -50.0f, 50.0f, "%.2f")) {
                 Changed();
             }
-            Tooltip("Where the book moves while the menu shows. 0, 0, 0 = where the game puts it.");
+            Tooltip("Where the book moves while the menu shows. 0, 0, 0 = where the game puts it. Ctrl + right-button drag on the book moves it too.");
+            if (ImGui::Button("Reset size and position")) {
+                Book3D::ResetPlace();
+            }
+            Tooltip("Back to the default size and place (Ctrl+R in a book does the same).");
+            if (Slider("Opacity", s.bookOpacity, 0.05f, 1.0f, "%.2f")) {
+                Changed();
+            }
+            Tooltip("Below 1 the world shows through the book.");
+            if (Slider("See-through opacity", s.seeThroughOpacity, 0.05f, 1.0f, "%.2f")) {
+                Changed();
+            }
+            Tooltip("The book's opacity while the see-through key is on.");
 
             ImGui::SeparatorText("Turning the book");
             ImGui::TextDisabled("Right-button drag on the book turns it; R turns it back.");

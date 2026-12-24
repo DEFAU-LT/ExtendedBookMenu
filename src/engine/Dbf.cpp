@@ -17,7 +17,11 @@ namespace engine::Dbf
         class Addon final : public DBF_API::IBookAddon
         {
         public:
-            void OnBookClosing() override { logger::info("Book: closing"); }
+            void OnBookClosing() override
+            {
+                logger::info("Book: closing");
+                Book3D::OnClosing();
+            }
 
             void OnBookClosed() override
             {
@@ -38,7 +42,10 @@ namespace engine::Dbf
             bool OnMouse(bool a_right, bool a_shift) override
             {
                 if (a_right && !a_shift && !Overlay::IsOver()) {  // the New book tab's models turn too
-                    Book3D::BeginRotate();
+                    auto*      input = RE::BSInputDeviceManager::GetSingleton();
+                    auto*      keyboard = input ? input->GetKeyboard() : nullptr;
+                    const bool ctrl = keyboard && (keyboard->IsPressed(0x1D) || keyboard->IsPressed(0x9D));
+                    Book3D::BeginRotate(ctrl);  // Ctrl: the book is moved instead
                     return true;
                 }
                 return false;

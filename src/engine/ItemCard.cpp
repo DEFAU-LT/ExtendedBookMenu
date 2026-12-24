@@ -30,21 +30,38 @@ namespace engine::ItemCard
         }
     }
 
+    // Installed late (data loaded, at the main menu), after the other mods have made their hooks: a mod
+    // that hooks this function after us by copying its first bytes would copy our jump and break the
+    // chain (a crash when anything asks for a description: 1.1.0 with Dynamic String Distributor and
+    // Wheeler). Going last, we only ever go in front of what is already there
     void Install()
     {
+        static bool done = false;
+        if (done) {
+            return;
+        }
+        done = true;
         if (REL::Module::IsVR()) {
             logger::info("Item card: not on Skyrim VR (book descriptions stay in the menu)");
             return;
         }
         const REL::Relocation<std::uintptr_t> target{ RELOCATION_ID(14399, 14552) };
         const auto*                            code = reinterpret_cast<const std::uint8_t*>(target.address());
-        if (!std::equal(kPrologue.begin(), kPrologue.end(), code)) {
+        if (code[0] != 0xE9 && !std::equal(kPrologue.begin(), kPrologue.end(), code)) {
             logger::warn("Item card: TESDescription::GetDescription starts with {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} {:02X} in this game "
                          "version, not what the hook expects: book descriptions show in the menu only",
                 code[0], code[1], code[2], code[3], code[4], code[5], code[6], code[7]);
             return;
         }
         auto& trampoline = SKSE::GetTrampoline();
+        if (code[0] == 0xE9) {
+            // another mod hooked it first (a 5-byte jump to its own code): we go in front and call
+            // theirs, which calls on into the game; the chain stays whole
+            g_original = reinterpret_cast<GetDescription_t*>(trampoline.write_branch<5>(target.address(), Thunk));
+            g_installed = true;
+            logger::info("Item card: book descriptions from the menu show on item cards (after another mod's hook)");
+            return;
+        }
         // the original's way in: its first 8 bytes, then a jump to the rest
         auto* stub = static_cast<std::uint8_t*>(trampoline.allocate(kPrologue.size() + 14));
         std::memcpy(stub, kPrologue.data(), kPrologue.size());

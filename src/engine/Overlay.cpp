@@ -126,6 +126,7 @@ namespace engine::Overlay
             SetBool(a_state, "startVisible", s.startVisible);
             Set(a_movie, a_state, "keyToggle", Input::KeyName(s.toggleKey));
             Set(a_movie, a_state, "keyClose", Input::KeyName(s.closeKey));
+            Set(a_movie, a_state, "keySeeThrough", Input::KeyName(s.seeThroughKey));
             Set(a_movie, a_state, "keyPrev", Input::KeyName(s.prevLookKey));
             Set(a_movie, a_state, "keyNext", Input::KeyName(s.nextLookKey));
             Set(a_movie, a_state, "keyWrite", Input::KeyName(api ? api->GetEditKey() : 0x1C));

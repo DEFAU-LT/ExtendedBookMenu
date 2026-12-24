@@ -27,12 +27,19 @@ if ($Clean -or ((Test-Path $cache) -and (Select-String -Path $cache -Pattern "CM
     Write-Host "Resetting CMake cache for '$Preset'" -ForegroundColor Yellow
     Remove-Item $cache -Force -ErrorAction SilentlyContinue
     Remove-Item "build\$Preset\CMakeFiles" -Recurse -Force -ErrorAction SilentlyContinue
+    Remove-Item "build\$Preset\build.ninja" -Force -ErrorAction SilentlyContinue  # configured again below
 }
 
 # PS 5.1 turns native stderr into errors when redirected; keep going and use exit codes instead.
 $ErrorActionPreference = "Continue"
-cmake --preset $Preset 2>&1 | Tee-Object -FilePath $Log -Append | Out-Host
-if ($LASTEXITCODE -ne 0) { throw "CMake configure failed." }
+# Configure only when the build folder is new (or after -Clean). Running "cmake --preset" on a
+# configured folder passes the preset's CMAKE_CXX_COMPILER (cl.exe) again; the cache holds its full
+# path, so CMake started over each time and every file was compiled again. Ninja re-runs CMake by
+# itself when a CMakeLists.txt changes.
+if (-not (Test-Path "build\$Preset\build.ninja")) {
+    cmake --preset $Preset 2>&1 | Tee-Object -FilePath $Log -Append | Out-Host
+    if ($LASTEXITCODE -ne 0) { throw "CMake configure failed." }
+}
 cmake --build --preset $Preset 2>&1 | Tee-Object -FilePath $Log -Append | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "Build failed." }
 

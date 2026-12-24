@@ -247,6 +247,14 @@ namespace RE
     };
     class NiAlphaProperty
     {
+    public:
+        enum class AlphaFunction { kOne, kZero, kSrcColor, kInvSrcColor, kDestColor, kInvDestColor, kSrcAlpha, kInvSrcAlpha };
+        bool GetAlphaBlending() const;
+        void SetAlphaBlending(bool a_enable);
+        void SetSrcBlendMode(AlphaFunction a_mode);
+        void SetDestBlendMode(AlphaFunction a_mode);
+        std::uint16_t alphaFlags;
+        std::uint8_t  alphaThreshold;
     };
     struct NiPoint2
     {
@@ -292,6 +300,9 @@ namespace RE
     class BSShaderProperty
     {
     public:
+        float             alpha;
+        virtual void      SetMaterialAlpha(float a_alpha);
+        virtual float     QMaterialAlpha();
         BSShaderMaterial* GetBaseMaterial();
         void              SetMaterial(BSShaderMaterial* a_material, bool a_unk1);
         virtual NiSourceTexture* GetBaseTexture();
@@ -865,6 +876,7 @@ namespace RE
     public:
         virtual ~IAnimationGraphManagerHolder();
         virtual bool NotifyAnimationGraph(const BSFixedString& a_eventName);
+        bool         GetGraphVariableBool(const BSFixedString& a_variableName, bool& a_out) const;
     };
     class SimpleAnimationGraphManagerHolder : public IAnimationGraphManagerHolder
     {
