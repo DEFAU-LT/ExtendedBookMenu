@@ -2,8 +2,10 @@
 
 #include "Settings.h"
 #include "engine/Book3D.h"
+#include "engine/Library.h"
 #include "engine/Meta.h"
 #include "engine/Overlay.h"
+#include "engine/Sketch.h"
 
 namespace engine::Dbf
 {
@@ -25,6 +27,7 @@ namespace engine::Dbf
 
             void OnBookClosed() override
             {
+                Sketch::Flush();
                 Overlay::OnBookClosed();
                 Book3D::OnClosed();
             }
@@ -67,10 +70,12 @@ namespace engine::Dbf
             case E::kBookOpened:
                 Book3D::OnOpened();
                 Overlay::OnBookOpened();
+                Library::OnBookOpened(a_book);
                 break;
             case E::kWritingStopped:
             case E::kBookChanged:
                 Meta::Touch(a_book);
+                Library::OnChanged(a_book);
                 break;
             default:
                 break;

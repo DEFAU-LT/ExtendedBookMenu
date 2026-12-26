@@ -72,12 +72,11 @@ Open any book.
 - Thumbnails should show; if not: `swf: thumbnail img://... : <error>`.
 - While writing: pick one, a size, "Place on the page": `picture img://... placed 200x200: done`.
 
-## 9. Import / Export
+## 9. Text files (.md)
 
-- Import tab: `Example.md` listed. "Add at the end" + Import: `Import: Example.md (...) added to the end of
+- My library, Text files: `Example.md` listed. "Add at the end", "Bring in": `Import: Example.md (...) added to the end of
   book ...: done`. Check the heading, bold, the right-aligned line and the new page.
-- Export tab: Markdown, Export: `Export: ... to Data/SKSE/Plugins/DynamicBookFramework/Exports/<title>.md`.
-  Open the file.
+- "Save as .md": `Export: ... to Data/SKSE/Plugins/DynamicBookFramework/Exports/<title>.md`. Open the file.
 
 ## 10. The book in 3D (the parts most likely to need tuning)
 

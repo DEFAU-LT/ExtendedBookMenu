@@ -1,4 +1,4 @@
-// Extended Book Menu - the side panel's tabs (Write, Bookmarks, Pictures, New book, Import, Export).
+// Extended Book Menu - the side panel's tabs (Write, Bookmarks, Pictures, New book).
 // Copyright (C) 2026 DEFAU7LT. GPL-3.0-or-later (see LICENSE).
 // Split from ExtendedBookMenu (MTASC: at most 32 KB of code per class); app is the interface.
 
@@ -27,8 +27,7 @@ class EbmTabs
 			return;
 		}
 		var help: TextField = EbmDraw.Label(app.body, "", 24, 246, 312, 200, 14, ExtendedBookMenu.MUTED, "$EverywhereFont", "left");
-		help.wordWrap = true;
-		help.multiline = true;
+		EbmDraw.Wrap(help);
 		EbmDraw.SetLabel(help, app.state.writing ? "You are writing. The format bar changes the selection, or what you type next." :
 			"Press " + app.state.keyWrite + " (or click the page) to write. The format bar works while you write.");
 	}
@@ -108,15 +107,13 @@ class EbmTabs
 		}
 		if (app.pictures.length == 0) {
 			var none: TextField = EbmDraw.Label(app.body, "", 24, 70, 312, 120, 14, ExtendedBookMenu.MUTED, "$EverywhereFont", "left");
-			none.wordWrap = true;
-			none.multiline = true;
+			EbmDraw.Wrap(none);
 			EbmDraw.SetLabel(none, "No pictures yet. Put PNG files in Data\\Textures\\DynamicBookFramework\\Pictures.");
 		}
 		// while playing, new pictures go through the inbox (Mod Organizer shows a mod's folder as it was at start)
 		app.Button(app.body, 256, 14, 80, 28, "Refresh", function(): Void { self.LoadTab(); }, "field");
 		var inbox: TextField = EbmDraw.Label(app.body, "", 24, 654, 312, 40, 11, ExtendedBookMenu.MUTED, "$EverywhereFont", "left");
-		inbox.wordWrap = true;
-		inbox.multiline = true;
+		EbmDraw.Wrap(inbox);
 		EbmDraw.SetLabel(inbox, "Adding pictures while you play: put the PNG in Documents\\My Games\\Skyrim Special Edition\\ExtendedBookMenu\\Pictures, then Refresh.");
 		Pager(app.pictures.length, per, 470);
 		var sizes: Array = ["Small", "Half page", "Full page"];
@@ -202,8 +199,7 @@ class EbmTabs
 		var c: Object = app.Call("cover", a_look);
 		if (c == undefined || c.ok != true) {
 			var t: TextField = EbmDraw.Label(parent, app.looks[a_look].name, x + 4, y + 30, w - 8, 60, 11, ExtendedBookMenu.MUTED, "$EverywhereFont", "center");
-			t.wordWrap = true;
-			t.multiline = true;
+			EbmDraw.Wrap(t);
 			return;
 		}
 		var self: ExtendedBookMenu = app;
@@ -236,60 +232,6 @@ class EbmTabs
 	{
 		var self: ExtendedBookMenu = app;
 		return function(): Void { self.SetLook(i, i < self.look ? -1 : 1); };
-	}
-	function RenderImport(): Void
-	{
-		var self: ExtendedBookMenu = app;
-		EbmDraw.Label(app.body, "FILES FOUND", 24, 62, 200, 16, 11, ExtendedBookMenu.MUTED, "$EverywhereFont", "left");
-		var rows: Number = 7;
-		for (var i: Number = 0; i < rows && app.listTop + i < app.imports.length; i++) {
-			var idx: Number = app.listTop + i;
-			var b: MovieClip = app.Button(app.body, 24, 84 + i * 50, 312, 44, "", MakeImportPick(idx), "field");
-			if (idx == app.importPick)
-				app.SetOn(b, true);
-			EbmDraw.Label(b, app.imports[idx].name, 12, 11, 220, 22, 15, ExtendedBookMenu.TEXT, "$EverywhereFont", "left");
-			EbmDraw.Label(b, app.imports[idx].size, 230, 13, 70, 20, 13, ExtendedBookMenu.MUTED, "$EverywhereFont", "right");
-		}
-		var where: TextField = EbmDraw.Label(app.body, "", 24, 440, 312, 50, 12, ExtendedBookMenu.MUTED, "$EverywhereFont", "left");
-		where.wordWrap = true;
-		where.multiline = true;
-		EbmDraw.SetLabel(where, app.imports.length == 0 ? "No files. Put .txt or .md files in Data\\SKSE\\Plugins\\DynamicBookFramework\\Imports" :
-			"From Data\\SKSE\\Plugins\\DynamicBookFramework\\Imports");
-		Pager(app.imports.length, rows, 400);
-		var addBtn: MovieClip = app.Button(app.body, 24, 500, 152, 52, "Add at the end", function(): Void { self.importReplace = false; self.RenderSide(); }, "field");
-		var rep: MovieClip = app.Button(app.body, 184, 500, 152, 52, "Replace all", function(): Void { self.importReplace = true; self.RenderSide(); }, "field");
-		app.SetOn(app.importReplace ? rep : addBtn, true);
-		app.Button(app.body, 24, 600, 312, 48, "Import", function(): Void {
-			if (self.importPick < 0)
-				self.Toast("Pick a file first");
-			else
-				self.Run("import", self.imports[self.importPick].name, self.importReplace);
-		}, "primary");
-	}
-	function MakeImportPick(i: Number): Function
-	{
-		var self: ExtendedBookMenu = app;
-		return function(): Void {
-			self.importPick = i;
-			self.RenderSide();
-		};
-	}
-	function RenderExport(): Void
-	{
-		var self: ExtendedBookMenu = app;
-		EbmDraw.Label(app.body, "FORMAT", 24, 62, 200, 16, 11, ExtendedBookMenu.MUTED, "$EverywhereFont", "left");
-		var md: MovieClip = app.Button(app.body, 24, 84, 312, 60, "", function(): Void { self.exportMarkdown = true; self.RenderSide(); }, "field");
-		EbmDraw.Label(md, "Markdown (.md)", 14, 8, 280, 22, 15, ExtendedBookMenu.TEXT, "$EverywhereFont", "left");
-		EbmDraw.Label(md, "Keeps bold, italic, alignment and pages", 14, 32, 280, 20, 13, ExtendedBookMenu.MUTED, "$EverywhereFont", "left");
-		var txt: MovieClip = app.Button(app.body, 24, 154, 312, 60, "", function(): Void { self.exportMarkdown = false; self.RenderSide(); }, "field");
-		EbmDraw.Label(txt, "Text (.txt)", 14, 8, 280, 22, 15, ExtendedBookMenu.TEXT, "$EverywhereFont", "left");
-		EbmDraw.Label(txt, "Plain text, every page in order", 14, 32, 280, 20, 13, ExtendedBookMenu.MUTED, "$EverywhereFont", "left");
-		app.SetOn(app.exportMarkdown ? md : txt, true);
-		var where: TextField = EbmDraw.Label(app.body, "", 24, 236, 312, 50, 12, ExtendedBookMenu.MUTED, "$EverywhereFont", "left");
-		where.wordWrap = true;
-		where.multiline = true;
-		EbmDraw.SetLabel(where, "Saved to Data\\SKSE\\Plugins\\DynamicBookFramework\\Exports");
-		app.Button(app.body, 24, 600, 312, 48, "Export \"" + app.state.title + "\"", function(): Void { self.Run("export", self.exportMarkdown); }, "primary");
 	}
 
 	// --- pickers (the format bar's font, size and colour): in the Write tab, under its content ---------

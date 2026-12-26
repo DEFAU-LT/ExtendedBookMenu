@@ -22,6 +22,7 @@ struct Settings
     std::uint32_t nextLookKey = 0x20;  // D: New book: the next look
     std::uint32_t seeThroughKey = 0x14;  // T: the book see-through / solid
     bool          startVisible = false;  // the menu shows when a book opens (else: the toggle key)
+    float         textScale = 1.0f;      // the menu's text: times its size (bigger text on big or far screens)
 
     // the book on screen (3D)
     float rotateSpeed = 0.35f;     // degrees per pixel of a right-button drag
@@ -49,6 +50,11 @@ struct Settings
     int         pictureSmall = 120;  // width in page pixels
     int         pictureHalf = 200;
     int         pictureFull = 300;
+
+    // My library
+    bool libraryAutoUpdate = true;   // a library book's copies take its newer text by themselves (else: Update from library)
+    bool libraryShelves = true;      // library books go on the bookshelves of the houses the player owns
+    bool libraryAnyHouse = false;    // debug: any interior counts as the player's house
 
     bool debug = false;  // detailed logging (ExtendedBookMenu.log)
 };

@@ -2,6 +2,7 @@
 
 #include "Settings.h"
 #include "engine/Book3D.h"
+#include "engine/Library.h"
 
 // SKSEMenuFramework.h includes <windows.h>: keep it in this file only, after the game headers.
 #ifndef WIN32_LEAN_AND_MEAN
@@ -115,6 +116,10 @@ namespace engine::SettingsMenu
                 Changed();
             }
             Tooltip("Off: the book opens as usual, and the show / hide key brings the menu up.");
+            if (Slider("Text size", s.textScale, 0.8f, 1.6f, "%.2f")) {
+                Changed();
+            }
+            Tooltip("The menu's text, times its normal size. Takes effect the next time a book opens.");
             KeyButton("Show / hide the menu", s.toggleKey, "In an open book. Not Tab: Tab closes the book.");
             KeyButton("Close / open the book", s.closeKey, "Plays the book's own closing animation.");
             KeyButton("New book: previous look", s.prevLookKey, "In the New book tab.");
@@ -179,11 +184,37 @@ namespace engine::SettingsMenu
                 Changed();
             }
 
+            ImGui::SeparatorText("My library");
+            if (ImGui::Checkbox("Library books update by themselves", &s.libraryAutoUpdate)) {
+                Changed();
+            }
+            Tooltip("A library book written in by one character: its copies in your other saves take the new text when the game loads or the book opens. Off: the My library tab's Update from library button does it.");
+            if (ImGui::Checkbox("Put library books on my bookshelves", &s.libraryShelves)) {
+                Changed();
+            }
+            Tooltip("In a house you own, every library book is on its bookshelves (as many as they have room for): take one and a new copy is there the next time you come in.");
+
             ImGui::SeparatorText("Troubleshooting");
             if (ImGui::Checkbox("Extra logging", &s.debug)) {
                 Changed();
             }
             Tooltip("More detail in ExtendedBookMenu.log, for bug reports.");
+            if (ImGui::TreeNode("Testing the bookshelves")) {
+                if (ImGui::Checkbox("Treat any house as mine", &s.libraryAnyHouse)) {
+                    Changed();
+                }
+                Tooltip("Any interior counts as a house you own (the Bannered Mare, Dragonsreach...). For testing: turn it off after.");
+                if (ImGui::Button("Fill the shelves here now")) {
+                    SKSE::GetTaskInterface()->AddTask([] { Library::FillShelvesHere(true); });
+                }
+                Tooltip("Puts the library books on this house's shelves now. What it did goes to ExtendedBookMenu.log.");
+                ImGui::SameLine();
+                if (ImGui::Button("List the shelves here")) {
+                    SKSE::GetTaskInterface()->AddTask([] { Library::ListShelvesHere(); });
+                }
+                Tooltip("Writes to ExtendedBookMenu.log: does this place count as yours (and why), its bookshelves, their free spots.");
+                ImGui::TreePop();
+            }
 
             ImGui::Spacing();
             if (ImGui::Button("Reset to defaults")) {

@@ -554,7 +554,7 @@ namespace RE
         enum class ForEachResult { kContinue, kStop };
     }
 
-    enum class FormType : std::uint8_t { None = 0, Book = 27, Container = 28, NPC = 43 };
+    enum class FormType : std::uint8_t { None = 0, Activator = 24, Book = 27, Container = 28, NPC = 43, Reference = 61 };
 
     class TESForm
     {
@@ -580,10 +580,15 @@ namespace RE
         template <class T>
         static T* LookupByID(FormID a_formID);
         [[nodiscard]] class TESFile* GetFile(std::int32_t a_idx = -1) const;
+        [[nodiscard]] FormID         GetLocalFormID() const;
         std::uint32_t formFlags;
     };
 
     class BGSKeyword;
+    template <class T>
+    class BSTSmallArrayStub : public std::vector<T>
+    {
+    };
     class BGSSoundDescriptorForm;
     class TESObjectSTAT
     {
@@ -670,7 +675,25 @@ namespace RE
         static T* Create();
     };
 
-    class ExtraDataList;
+    class BSExtraData
+    {
+    };
+    class ExtraLinkedRef : public BSExtraData
+    {
+    public:
+        struct LinkedRef
+        {
+            BGSKeyword*          keyword;
+            class TESObjectREFR* refr;
+        };
+        BSTSmallArrayStub<LinkedRef> linkedRefs;
+    };
+    class ExtraDataList
+    {
+    public:
+        template <class T>
+        [[nodiscard]] const T* GetByType() const;
+    };
     class InventoryEntryData
     {
     public:
@@ -693,16 +716,24 @@ namespace RE
         void RemoveItem(TESBoundObject* a_item, std::int32_t a_count, Reason a_reason, void* a_extraList, TESObjectREFR* a_moveToRef);
         [[nodiscard]] class BGSLocation*   GetCurrentLocation() const;
         [[nodiscard]] class TESObjectCELL* GetParentCell() const;
+        [[nodiscard]] const char*          GetName() const;
+        ExtraDataList                      extraList;
     };
     class BGSLocation : public TESForm
     {
     public:
         [[nodiscard]] const char* GetName() const;
+        [[nodiscard]] bool        HasKeywordString(std::string_view a_editorID) const;
+        BGSLocation*              parentLoc;
     };
     class TESObjectCELL : public TESForm
     {
     public:
-        [[nodiscard]] const char* GetName() const;
+        [[nodiscard]] const char*  GetName() const;
+        void                       ForEachReference(std::function<BSContainer::ForEachResult(TESObjectREFR*)> a_callback) const;
+        [[nodiscard]] BGSLocation* GetLocation() const;
+        [[nodiscard]] TESForm*     GetOwner();
+        [[nodiscard]] bool         IsInteriorCell() const;
     };
     class Calendar
     {
@@ -751,10 +782,28 @@ namespace RE
     public:
         [[nodiscard]] const char* GetModel() const;
     };
+    template <class T>
+    class BSTEventSource;
+    template <class E>
+    struct EnumSetStub
+    {
+        [[nodiscard]] E get() const;
+    };
+    struct BGSActorCellEvent
+    {
+        enum class CellFlag
+        {
+            kEnter = 0,
+            kLeave = 1
+        };
+        FormID                cellID;
+        EnumSetStub<CellFlag> flags;
+    };
     class PlayerCharacter : public TESObjectREFR
     {
     public:
         static PlayerCharacter* GetSingleton();
+        BSTEventSource<BGSActorCellEvent>* AsBGSActorCellEventSource() noexcept;
         [[nodiscard]] bool      IsInCombat() const;
         [[nodiscard]] NiAVObject* Get3D(bool a_firstPerson) const;
         bool                      GetGraphVariableBool(const BSFixedString& a_name, bool& a_out) const;
@@ -1017,6 +1066,7 @@ namespace RE
     {
     public:
         void SendEvent(const T* a_event);
+        void AddEventSink(class BSTEventSink<T>* a_sink);
     };
 
     template <class T>
@@ -1056,6 +1106,67 @@ namespace RE
         template <class T>
         T* LookupForm(FormID a_localFormID, std::string_view a_modName);
     };
+
+    struct TESCellFullyLoadedEvent
+    {
+        TESObjectCELL* cell;
+    };
+    class ScriptEventSourceHolder
+    {
+    public:
+        static ScriptEventSourceHolder* GetSingleton();
+        template <class T>
+        void AddEventSink(BSTEventSink<T>* a_sink);
+    };
+
+    template <class T>
+    class BSTSmartPointer
+    {
+    public:
+        T*       get() const;
+        void     reset(T* a_ptr = nullptr);
+        explicit operator bool() const;
+    };
+    using VMHandle = std::uint64_t;
+    namespace BSScript
+    {
+        class Object
+        {
+        };
+        class IFunctionArguments
+        {
+        };
+        class Variable
+        {
+        };
+        class IStackCallbackFunctor
+        {
+        public:
+            virtual ~IStackCallbackFunctor() = default;
+            virtual void operator()(Variable a_result) = 0;
+            virtual void SetObject(const BSTSmartPointer<Object>& a_object) = 0;
+        };
+        class IObjectHandlePolicy
+        {
+        public:
+            [[nodiscard]] virtual VMHandle EmptyHandle() const = 0;
+            VMHandle                       GetHandleForObject(FormType a_typeID, const TESForm* a_srcData);
+        };
+        namespace Internal
+        {
+            class VirtualMachine
+            {
+            public:
+                static VirtualMachine* GetSingleton();
+                IObjectHandlePolicy*   GetObjectHandlePolicy();
+                bool FindBoundObject(VMHandle a_handle, const char* a_className, BSTSmartPointer<Object>& a_result) const;
+                bool DispatchMethodCall(VMHandle a_handle, const BSFixedString& a_className, const BSFixedString& a_fnName, IFunctionArguments* a_args,
+                    BSTSmartPointer<IStackCallbackFunctor>& a_result);
+            };
+        }
+    }
+    template <class... Args>
+    BSScript::IFunctionArguments* MakeFunctionArguments(Args&&... a_args);
 
     class TESGlobal : public TESForm
     {

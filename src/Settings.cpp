@@ -31,6 +31,10 @@ void Settings::Load()
         startVisible = ini.GetBoolValue("General", "bStartVisible", startVisible);
     }
     debug = ini.GetBoolValue("General", "bDebug", debug);
+    libraryAutoUpdate = ini.GetBoolValue("Library", "bAutoUpdate", libraryAutoUpdate);
+    libraryShelves = ini.GetBoolValue("Library", "bShelves", libraryShelves);
+    libraryAnyHouse = ini.GetBoolValue("Library", "bAnyHouse", libraryAnyHouse);
+    textScale = std::clamp(static_cast<float>(ini.GetDoubleValue("General", "fTextScale", textScale)), 0.8f, 1.6f);
 
     rotateSpeed = std::clamp(static_cast<float>(ini.GetDoubleValue("Book3D", "fRotateSpeed", rotateSpeed)), 0.01f, 5.0f);
     rotateFriction = std::clamp(static_cast<float>(ini.GetDoubleValue("Book3D", "fRotateFriction", rotateFriction)), 0.1f, 50.0f);
@@ -92,6 +96,10 @@ void Settings::Save() const
     ini.SetUnicode();
     ini.SetLongValue("General", "iIniVersion", kIniVersion, "; do not change");
     ini.SetBoolValue("General", "bStartVisible", startVisible, "; the menu shows when a book opens (false: press the toggle key)");
+    ini.SetDoubleValue("General", "fTextScale", textScale, "; the menu's text size: times the normal size (0.8 - 1.6)");
+    ini.SetBoolValue("Library", "bAutoUpdate", libraryAutoUpdate, "; a library book's copies in other saves take its newer text by themselves (false: the Update from library button)");
+    ini.SetBoolValue("Library", "bShelves", libraryShelves, "; library books go on the bookshelves of the houses you own");
+    ini.SetBoolValue("Library", "bAnyHouse", libraryAnyHouse, "; testing: any interior counts as your house");
     ini.SetBoolValue("General", "bDebug", debug, "; detailed logging in My Games\\Skyrim Special Edition\\SKSE\\ExtendedBookMenu.log");
     ini.SetLongValue("Keys", "iToggleKey", static_cast<long>(toggleKey),
         "; DirectX scan codes (https://www.creationkit.com/index.php?title=Input_Script#DXScanCodes)\n; show / hide the menu (default 35 = H)");

@@ -59,7 +59,7 @@ namespace engine::Files
                 continue;
             }
             const auto ext = Lower(entry.path().extension().string());
-            if (ext == ".txt" || ext == ".md") {
+            if (ext == ".md") {
                 out.push_back({ entry.path().filename().string(), entry.file_size(ec) });
             }
         }
@@ -75,7 +75,7 @@ namespace engine::Files
             a_message = "No book is open";
             return false;
         }
-        if (a_name.find_first_of("\\/") != std::string::npos || a_name.find("..") != std::string::npos) {
+        if (Lower(fs::u8path(a_name).extension().string()) != ".md" || a_name.find_first_of("\\/") != std::string::npos || a_name.find("..") != std::string::npos) {
             a_message = "Not a file of the Imports folder";
             logger::warn("Import: refused '{}' (a path)", a_name);
             return false;
@@ -87,10 +87,9 @@ namespace engine::Files
             logger::error("Import: could not read {}", path.string());
             return false;
         }
-        const bool markdown = Lower(path.extension().string()) == ".md";
-        const auto html = markdown ? ebm::md::MarkdownToBookHtml(*data) : ebm::md::TextToBookHtml(*data);
+        const auto html = ebm::md::MarkdownToBookHtml(*data);
         const bool ok = a_replace ? api->SetText(a_book, html.c_str()) : api->AppendText(a_book, html.c_str());
-        logger::info("Import: {} ({} bytes, {}) {} book {:08X}: {} ({} bytes of book HTML)", a_name, data->size(), markdown ? "Markdown" : "text",
+        logger::info("Import: {} ({} bytes) {} book {:08X}: {} ({} bytes of book HTML)", a_name, data->size(),
             a_replace ? "replaced the text of" : "added to the end of", a_book, ok ? "done" : "the framework refused it", html.size());
         if (Settings::Get().debug) {
             logger::info("Import: HTML starts '{}'", html.substr(0, 300));
@@ -99,7 +98,7 @@ namespace engine::Files
         return ok;
     }
 
-    bool Export(RE::FormID a_book, const std::string& a_title, bool a_markdown, std::string& a_message)
+    bool Export(RE::FormID a_book, const std::string& a_title, std::string& a_message)
     {
         if (!Dbf::Api() || !a_book) {
             a_message = "No book is open";
@@ -107,20 +106,19 @@ namespace engine::Files
         }
         const auto html = Dbf::GetHtml(a_book);
         const auto doc = core::ImportHtml(core::ToUtf16(html), false);
-        const auto text = a_markdown ? ebm::md::RichTextToMarkdown(doc) : ebm::md::RichTextToText(doc);
+        const auto text = ebm::md::RichTextToMarkdown(doc);
 
         std::error_code ec;
         fs::create_directories(ExportsFolder(), ec);
         const auto base = ebm::md::SafeFileName(a_title);
-        const auto ext = a_markdown ? ".md" : ".txt";
-        fs::path   path = fs::path(ExportsFolder()) / fs::u8path(base + ext);
+        fs::path   path = fs::path(ExportsFolder()) / fs::u8path(base + ".md");
         for (int n = 2; fs::exists(path, ec) && n < 1000; ++n) {
-            path = fs::path(ExportsFolder()) / fs::u8path(std::format("{} ({}){}", base, n, ext));
+            path = fs::path(ExportsFolder()) / fs::u8path(std::format("{} ({}).md", base, n));
         }
         std::ofstream out(path, std::ios::binary);
         out << text;
         const bool ok = static_cast<bool>(out);
-        logger::info("Export: book {:08X} as {} to {} ({} bytes; book HTML {} bytes, {} characters): {}", a_book, a_markdown ? "Markdown" : "text",
+        logger::info("Export: book {:08X} to {} ({} bytes; book HTML {} bytes, {} characters): {}", a_book,
             path.string(), text.size(), html.size(), doc.Size(), ok ? "written" : "COULD NOT WRITE");
         a_message = ok ? "Saved " + path.filename().string() : "Could not write the file";
         return ok;

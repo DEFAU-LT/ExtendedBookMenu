@@ -10,6 +10,7 @@
 #include "engine/Files.h"
 #include "engine/Input.h"
 #include "engine/ItemCard.h"
+#include "engine/Library.h"
 #include "engine/Meta.h"
 
 namespace engine::Overlay
@@ -124,6 +125,7 @@ namespace engine::Overlay
             SetBool(a_state, "v9", Dbf::HasV9());
             SetBool(a_state, "debug", s.debug);
             SetBool(a_state, "startVisible", s.startVisible);
+            Set(a_state, "textScale", s.textScale);
             Set(a_movie, a_state, "keyToggle", Input::KeyName(s.toggleKey));
             Set(a_movie, a_state, "keyClose", Input::KeyName(s.closeKey));
             Set(a_movie, a_state, "keySeeThrough", Input::KeyName(s.seeThroughKey));
@@ -266,6 +268,31 @@ namespace engine::Overlay
             *a_params.retVal = list;
         }
 
+        // My library: { books: [{ id, title, author, updated }], linked, newer, auto }
+        void ListLibrary(RE::GFxFunctionHandler::Params& a_params, RE::FormID a_book)
+        {
+            RE::GFxValue out, list;
+            a_params.movie->CreateObject(&out);
+            a_params.movie->CreateArray(&list);
+            const auto books = Library::List();
+            for (const auto& e : books) {
+                RE::GFxValue item;
+                a_params.movie->CreateObject(&item);
+                Set(a_params.movie, item, "id", e.id);
+                Set(a_params.movie, item, "title", e.title);
+                Set(a_params.movie, item, "author", e.author);
+                Set(a_params.movie, item, "updated", e.updated);
+                list.PushBack(item);
+            }
+            out.SetMember("books", list);
+            const auto id = Library::IdOf(a_book);
+            Set(a_params.movie, out, "thisId", id);
+            SetBool(out, "linked", !id.empty() && std::ranges::any_of(books, [&](const Library::Entry& e) { return e.id == id; }));
+            SetBool(out, "newer", !id.empty() && Library::IsNewer(a_book));
+            SetBool(out, "auto", Settings::Get().libraryAutoUpdate);
+            *a_params.retVal = out;
+        }
+
         std::string FormatRefusal(const std::string& a_kind)
         {
             if (!Dbf::HasV9()) {
@@ -341,11 +368,15 @@ namespace engine::Overlay
                 } else {
                     const bool ok = api->SetBookTitle(book, title.c_str());
                     logger::info("Interface: book {:08X} renamed to '{}': {}", book, title, ok ? "done" : "refused");
+                    if (ok) {
+                        Library::OnChanged(book);
+                    }
                     Reply(a_params, ok, ok ? "Renamed" : "The book could not be renamed");
                 }
             } else if (cmd == "desc") {
                 Meta::SetDescription(book, Arg(a_params, 1));
                 g_descChanged = book;  // the inventory's item card is refreshed when the book closes
+                Library::OnChanged(book);
                 Reply(a_params, true, "Description saved");
             } else if (cmd == "format") {
                 const auto kind = Arg(a_params, 1);
@@ -385,7 +416,7 @@ namespace engine::Overlay
                 Reply(a_params, ok, message);
             } else if (cmd == "export") {
                 std::string message;
-                const bool  ok = Files::Export(book, BookTitle(book), ArgBool(a_params, 1), message);
+                const bool  ok = Files::Export(book, BookTitle(book), message);
                 Reply(a_params, ok, message);
             } else if (cmd == "pictures") {
                 ListPictures(a_params);
@@ -405,6 +436,18 @@ namespace engine::Overlay
                     logger::info("Interface: picture {} placed {}x{}: {}", p.src, w, h, ok ? "done" : "refused");
                     Reply(a_params, ok, ok ? "Picture placed" : FormatRefusal("the picture"));
                 }
+            } else if (cmd == "library") {
+                ListLibrary(a_params, book);
+            } else if (cmd == "libKeep" || cmd == "libUnlink" || cmd == "libRemove" || cmd == "libUpdate") {
+                std::string message;
+                const bool  ok = cmd == "libKeep" ? Library::Keep(book, message) : cmd == "libUnlink" ? Library::Unlink(book, message) :
+                                 cmd == "libRemove"                         ? Library::Remove(Arg(a_params, 1), message) :
+                                                                              Library::Update(book, message);
+                Reply(a_params, ok, message);
+            } else if (cmd == "libCopy") {
+                const auto id = Arg(a_params, 1);
+                SKSE::GetTaskInterface()->AddTask([id] { Library::TakeCopy(id); });
+                Reply(a_params, true, "Making a copy...");
             } else if (cmd == "looks") {
                 ListLooks(a_params);
             } else if (cmd == "cover") {

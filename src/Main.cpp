@@ -25,16 +25,23 @@
 #include "engine/Overlay.h"
 #include "engine/ItemCard.h"
 #include "engine/SettingsMenu.h"
+#include "engine/Sketch.h"
+#include "engine/Library.h"
 
 // Extended Book Menu: a menu on the open book (Dynamic Book Framework add-on): the book's title,
-// description and dates, a format bar, bookmarks, pictures, import / export, new books from any look,
+// description and dates, a format bar, bookmarks, pictures, a library, new books from any look,
 // and the book model turned, closed and swapped. docs/Design.md.
 namespace
 {
     constexpr std::uint32_t kUniqueID = 'EBMN';
     constexpr std::uint32_t kMetaRecord = 'META';
+    constexpr std::uint32_t kLibraryRecord = 'LIBR';
 
-    void OnSave(SKSE::SerializationInterface* a_intfc) { engine::Meta::Save(a_intfc, kMetaRecord); }
+    void OnSave(SKSE::SerializationInterface* a_intfc)
+    {
+        engine::Meta::Save(a_intfc, kMetaRecord);
+        engine::Library::Save(a_intfc, kLibraryRecord);
+    }
 
     void OnLoad(SKSE::SerializationInterface* a_intfc)
     {
@@ -42,11 +49,17 @@ namespace
         while (a_intfc->GetNextRecordInfo(type, version, length)) {
             if (type == kMetaRecord) {
                 engine::Meta::Load(a_intfc, version, length);
+            } else if (type == kLibraryRecord) {
+                engine::Library::Load(a_intfc, version, length);
             }
         }
     }
 
-    void OnRevert(SKSE::SerializationInterface*) { engine::Meta::Revert(); }
+    void OnRevert(SKSE::SerializationInterface*)
+    {
+        engine::Meta::Revert();
+        engine::Library::Revert();
+    }
 
     bool g_connected{ false };
 
@@ -58,6 +71,7 @@ namespace
             break;
         case SKSE::MessagingInterface::kPostPostLoad:
             g_connected = engine::Dbf::Connect();  // the framework answers from kPostLoad on
+            engine::Sketch::Connect();
             break;
         case SKSE::MessagingInterface::kDataLoaded:
             // late, after the other mods' hooks (theirs: at load or kPostLoad), and still at the main
@@ -70,7 +84,13 @@ namespace
             engine::Catalog::Build();
             engine::Overlay::Install();
             engine::Input::Install();
+            engine::Library::Install();
             logger::info("Started");
+            break;
+        case SKSE::MessagingInterface::kPostLoadGame:
+            if (g_connected) {
+                engine::Library::OnGameLoaded();
+            }
             break;
         default:
             break;

@@ -67,7 +67,6 @@ class ExtendedBookMenu
 	var look: Number = 0;
 	var listTop: Number = 0;
 	var newTitle: String = "Untitled journal";
-	var exportMarkdown: Boolean = true;
 
 	// animations: { mc, prop, from, to, start, ms, done }
 	var tweens: Array;
@@ -76,6 +75,7 @@ class ExtendedBookMenu
 	// text editing in our own fields (keys come from the plugin)
 	var tabs: EbmTabs;  // the side panel's tabs (their own class: one class may hold 32 KB of code)
 	var addons: EbmAddons;  // other mods' tabs
+	var lib: EbmLibrary;    // the My library tab
 	var editing: Object;  // { text, onDone, render }
 
 	static function main(mc: MovieClip): Void
@@ -110,6 +110,7 @@ class ExtendedBookMenu
 
 		tabs = new EbmTabs(this);
 		addons = new EbmAddons(this);
+		lib = new EbmLibrary(this);
 		ui = holder.createEmptyMovieClip("ui", 1);
 		Fit();
 		var info: String = "stage " + Stage.width + "x" + Stage.height + ", holder at " + Math.round(holder._x) + "," + Math.round(holder._y) +
@@ -119,6 +120,7 @@ class ExtendedBookMenu
 			Log("ready: the plugin returned no state");
 			state = {};
 		}
+		EbmDraw.textScale = state.textScale > 0 ? Number(state.textScale) : 1;
 		Build();
 		SetShown(state.startVisible != false);
 		holder.onEnterFrame = function(): Void { self.Frame(); };
@@ -658,7 +660,7 @@ class ExtendedBookMenu
 		navRows = {};
 		var rows: Array = [["write", "pen", "Write", "Pages, spacing and undo"], ["marks", "mark", "Bookmarks", "Mark and jump to pages"],
 			["pics", "pic", "Pictures", "Place an image on the page"], ["-"], ["new", "newbook", "New book", "Browse looks and create"],
-			["import", "importfile", "Import", "Bring in a .txt or .md file"], ["export", "exportfile", "Export", "Save the book as .txt or .md"]];
+			["library", "library", "My library", "Your books, and text files"]];
 		var y: Number = 0;
 		for (var i: Number = 0; i < rows.length; i++) {
 			if (rows[i][0] == "-") {
@@ -701,13 +703,12 @@ class ExtendedBookMenu
 	var body: MovieClip;
 	function TabTitle(id: String): String
 	{
-		// tab ids "new" / "import" / "export" are AS2 keywords, so no object-literal map here
+		// the tab id "new" is an AS2 keyword, so no object-literal map here
 		if (id == "write") return "WRITE";
 		if (id == "marks") return "BOOKMARKS";
 		if (id == "pics") return "PICTURES";
 		if (id == "new") return "NEW BOOK";
-		if (id == "import") return "IMPORT";
-		if (id == "export") return "EXPORT";
+		if (id == "library") return "MY LIBRARY";
 		return addons.Title(id);
 	}
 
@@ -738,8 +739,8 @@ class ExtendedBookMenu
 			bookmarks = ToArray(Call("bookmarks"));
 		else if (tab == "pics")
 			pictures = ToArray(Call("pictures"));
-		else if (tab == "import")
-			imports = ToArray(Call("imports"));
+		else if (tab == "library")
+			lib.Load();
 		else if (tab == "new" && looks.length == 0)
 			looks = ToArray(Call("looks"));
 		RenderSide();
@@ -771,10 +772,8 @@ class ExtendedBookMenu
 			tabs.RenderPictures();
 		else if (tab == "new")
 			tabs.RenderLooks();
-		else if (tab == "import")
-			tabs.RenderImport();
-		else if (tab == "export")
-			tabs.RenderExport();
+		else if (tab == "library")
+			lib.Render();
 		else
 			addons.Render(tab);
 	}

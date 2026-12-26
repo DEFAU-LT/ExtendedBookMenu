@@ -8,7 +8,9 @@ A menu on the open book, for Skyrim SE / AE (SKSE). A Dynamic Book Framework add
   the last three used), alignment, page break. Works on the selection, or on what you type next.
 - **Left menu**: Write (pages, undo / redo, new page), Bookmarks, Pictures (PNGs placed on the page),
   New book (every book look the game has: the open book closes and slides away, the looks slide in),
-  Import (.txt / .md) and Export (.md / .txt).
+  My library: *Books* kept for every character on this PC (text, look, description, sketches; also set out on the
+  bookshelves of the houses you own), and *Text files*: a `.md` file brought in, or the
+  open book saved as one.
 - **Bottom bar**: every key, always shown.
 - **The book itself**: right-button drag turns it (R turns it back), Ctrl + right-button drag moves it (Ctrl+R puts it back),
   O closes / opens it, T makes it see-through (to draw what is behind it; opacity in the settings).
@@ -45,18 +47,18 @@ In game: SKSE Menu Framework > Extended Book Menu (optional; changes show live),
 - Pictures: PNG files in `Documents\My Games\Skyrim Special Edition\ExtendedBookMenu\Pictures`, also added
   while the game runs (they are copied to `Data/Textures/DynamicBookFramework/Pictures`, where two samples come
   with the mod).
-- Import: `.txt` / `.md` in `Data/SKSE/Plugins/DynamicBookFramework/Imports` (an example included).
-- Export: written to `Data/SKSE/Plugins/DynamicBookFramework/Exports`.
-
-Markdown: `#` headings, `**bold**`, `*italic*`, `![200x120](img://...)` pictures, `<p align="center">`
-alignment, a line of `---` for a new page. Fonts, sizes and colours have no Markdown form.
+- My library: one `.ebmbook` file per book in
+  `Documents\My Games\Skyrim Special Edition\ExtendedBookMenu\Library`.
+- My library, Text files: `.md` files in `Data/SKSE/Plugins/DynamicBookFramework/Imports` (an example included) are brought
+  in; books are saved to `.../Exports`. `#` headings, `**bold**`, `*italic*`, `![200x120](img://...)` pictures,
+  `<p align="center">` alignment, a line of `---` for a new page. Fonts, sizes, colours and sketches have no Markdown form.
 
 ## Building
 
 Same setup as the other mods (sibling folders under `Repos/`: `Shared/CommonLibSSE-NG`, `NewMod` for the
 framework's API header and core text library).
 
-1. `build.cmd`: the plugin, and the import / export unit tests (`EBMTests`).
+1. `build.cmd`: the plugin, and the Markdown unit tests (`EBMTests`).
 2. `build-swf.cmd`: `Interface/ExtendedBookMenu/ExtendedBookMenu.swf` from `swf/src/ExtendedBookMenu.as`
    with MTASC (the same compiler as the framework's book.swf; it is looked for in `..\NewMod\swf\tools\mtasc`).
 3. `package.cmd`: the release zip.
@@ -72,9 +74,9 @@ src/engine/Overlay      loads the swf into the Book Menu, skse.plugins.ExtendedB
 src/engine/Input        keys for our fields / the looks, toggle and close keys, the right-button drag
 src/engine/Book3D       the book model: turned, closed / opened, slid away; the looks' models
 src/engine/Catalog      the looks: one per book model the game's books use
-src/engine/Files        imports, exports, pictures (PNG size, the game's image loader)
+src/engine/Files        the .md import / export, pictures (PNG size, the game's image loader)
 src/engine/Meta         description, last written (time, place) per book
-src/core/Markdown       .md / .txt <-> book HTML (unit tested)
+src/core/Markdown       .md <-> book HTML (unit tested)
 swf/src/ExtendedBookMenu.as  the interface, drawn in code
 ```
 

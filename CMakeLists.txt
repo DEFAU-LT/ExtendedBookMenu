@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(ExtendedBookMenu VERSION 1.1.1 LANGUAGES CXX)
+project(ExtendedBookMenu VERSION 1.2.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -36,7 +36,7 @@ include("${COMMONLIB_SSE_FOLDER}/cmake/CommonLibSSE.cmake")
 
 #---------------------------------------------------------
 # Dynamic Book Framework (the sibling repo): its API header, and its core text library (rich text,
-# HTML), pure C++, compiled in here: import / export read and write book text.
+# HTML), pure C++, compiled in here: the export reads book text.
 #---------------------------------------------------------
 set(DBF_FOLDER "${CMAKE_CURRENT_SOURCE_DIR}/../NewMod" CACHE PATH "Dynamic Book Framework repo")
 if(NOT EXISTS "${DBF_FOLDER}/include/DynamicBookFrameworkAPI.h")
@@ -48,7 +48,7 @@ target_include_directories(EBMCore PUBLIC "${DBF_FOLDER}/src" "${CMAKE_CURRENT_S
 target_compile_features(EBMCore PUBLIC cxx_std_23)
 
 #---------------------------------------------------------
-# Unit tests for the import / export conversions (no game needed; build.ps1 runs them)
+# Unit tests for the Markdown conversions (no game needed; build.ps1 runs them)
 #---------------------------------------------------------
 file(GLOB TEST_SOURCES CONFIGURE_DEPENDS "tests/*.cpp" "tests/*.h")
 add_executable(EBMTests ${TEST_SOURCES})
